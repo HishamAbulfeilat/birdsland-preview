@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Private preview</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:radial-gradient(120% 120% at 80% 0,#FFC56B,#F5A03B 50%,#E08A1E);color:#141414}
+form{background:#141414;color:#fff;padding:34px;border-radius:26px;width:min(380px,90vw);box-shadow:10px 10px 0 rgba(0,0,0,.25)}
+h1{margin:0 0 6px;font-size:22px;letter-spacing:.08em}p{margin:0 0 22px;color:#bbb;font-size:14px}
+input{width:100%;padding:14px 16px;border-radius:999px;border:2px solid #444;background:#222;color:#fff;font-size:16px;outline:0}input:focus{border-color:#F5A03B}
+button{margin-top:14px;width:100%;padding:14px;border-radius:999px;border:0;background:#F5A03B;font-weight:800;font-size:15px;cursor:pointer;letter-spacing:.06em}
+button:disabled{opacity:.6}.err{color:#ff9b8a;font-size:14px;min-height:20px;margin-top:10px}
+</style></head><body>
+<form id="f"><h1>🔒 PRIVATE PREVIEW</h1><p>This page is password-protected. Enter the password you were given.</p>
+<input id="pw" type="password" autocomplete="current-password" placeholder="Password" required autofocus>
+<button id="b">Unlock</button><div class="err" id="err"></div></form>
+<script>
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const swReady = (async () => { await navigator.serviceWorker.register("./sw.js", { scope: "./" }); return navigator.serviceWorker.ready; })();
+const send = async msg => { const reg = await swReady; return new Promise(r => { navigator.serviceWorker.addEventListener("message", r, { once: true }); reg.active.postMessage(msg); }); };
+if (!("serviceWorker" in navigator) || !crypto.subtle) err.textContent = "Please open this link in an up-to-date browser (Chrome, Safari, Edge).";
+if (location.search.includes("logout")) send({ type: "lock" }).then(() => history.replaceState(null, "", "./"));
+f.onsubmit = async e => {
+  e.preventDefault(); b.disabled = true; b.textContent = "Checking…"; err.textContent = "";
+  try {
+    const m = await (await fetch("./meta.json", { cache: "no-cache" })).json();
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw.value), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(m.salt), iterations: m.iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, true, ["decrypt"]);
+    const c = b64(m.check);
+    await crypto.subtle.decrypt({ name: "AES-GCM", iv: c.slice(0, 12) }, key, c.slice(12)); // throws if the password is wrong
+    await send({ type: "unlock", raw: await crypto.subtle.exportKey("raw", key) });
+    location.href = "./site/";
+  } catch (x) { err.textContent = "Wrong password."; b.disabled = false; b.textContent = "Unlock"; pw.select(); }
+};
+</script></body></html>
